@@ -155,3 +155,23 @@ async function pollForConfirmation(
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+export async function fetchContractEvents(contractId: string, rpcUrl: string, startLedger: number = 0) {
+  const server = new SorobanRpc.Server(rpcUrl, { allowHttp: rpcUrl.startsWith('http://') });
+  
+  // To avoid startLedger too old error, if startLedger is 0, we can fetch the latest ledger and go back a bit.
+  if (startLedger === 0) {
+    try {
+      const latestLedger = await server.getLatestLedger();
+      startLedger = Math.max(0, latestLedger.sequence - 200000); // go back roughly a few days
+    } catch(e) {
+      startLedger = 0;
+    }
+  }
+
+  return server.getEvents({
+    startLedger: startLedger,
+    filters: [{ type: "contract", contractIds: [contractId] }],
+    limit: 1000
+  });
+}
