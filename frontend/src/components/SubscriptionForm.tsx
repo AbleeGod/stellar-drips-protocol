@@ -10,8 +10,9 @@
  */
 
 import { useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useWallet } from '@/hooks/useWallet';
-import { buildAndSubmitSubscribe } from '@/lib/transaction_builder';
+import { buildAndSubmitSubscribe, saveLocalSubscription } from '@/lib/transaction_builder';
 import {
   validateSubscriptionForm,
   isFormValid,
@@ -96,6 +97,23 @@ export default function SubscriptionForm() {
         amount:   amount,
         interval: interval,
       });
+
+      // Save to local registry so it appears in SubscriptionDashboard
+      if (publicKey) {
+        saveLocalSubscription({
+          id: `sub_${Date.now()}`,
+          subscriber: publicKey,
+          merchant: merchantAddress.trim(),
+          token: tokenAddress.trim(),
+          amount: Number(amount),
+          interval: Number(interval),
+          nextPayment: Math.floor(Date.now() / 1000) + Number(interval),
+          planName: 'Custom Subscription',
+          status: 'active',
+          createdAt: Math.floor(Date.now() / 1000),
+          txHash: result.txHash,
+        });
+      }
     } catch (err) {
       // Req 10.6 — classify error by source
       const raw = err instanceof Error ? err.message : String(err);
@@ -127,15 +145,23 @@ export default function SubscriptionForm() {
           role="alert"
           className="mb-6 rounded-lg bg-green-900/60 border border-green-600 p-4 text-sm"
         >
-          <p className="font-semibold text-green-300 mb-1">✓ Subscription created</p>
-          <p className="text-gray-300 break-all">Tx: {successData.txHash}</p>
-          <p className="text-gray-300 mt-1 break-all">
+          <div className="flex items-center justify-between mb-2">
+            <p className="font-semibold text-green-300">✓ Subscription created</p>
+            <Link
+              href="/dashboard"
+              className="text-xs underline text-green-200 hover:text-white font-medium"
+            >
+              View in Dashboard →
+            </Link>
+          </div>
+          <p className="text-gray-300 break-all text-xs">Tx: {successData.txHash}</p>
+          <p className="text-gray-300 mt-1 break-all text-xs">
             Merchant: {successData.merchant}
           </p>
-          <p className="text-gray-300">
+          <p className="text-gray-300 text-xs">
             Amount: {successData.amount} — Interval: {successData.interval}s
           </p>
-          <p className="text-gray-300 break-all">Token: {successData.token}</p>
+          <p className="text-gray-300 break-all text-xs">Token: {successData.token}</p>
         </div>
       )}
 
