@@ -7,6 +7,7 @@
  * Requirements: 9.1, 9.5, 9.6, 10.1
  */
 
+import Link from 'next/link';
 import SubscriptionForm from '@/components/SubscriptionForm';
 import { useWallet } from '@/hooks/useWallet';
 
@@ -29,9 +30,16 @@ export default function Home() {
       {/* Header */}
       <div className="w-full max-w-lg mb-8 text-center">
         <h1 className="text-4xl font-extrabold tracking-tight mb-2">SorobanPay</h1>
-        <p className="text-gray-400 text-sm">
+        <p className="text-gray-400 text-sm mb-4">
           Decentralized recurring payments on Stellar
         </p>
+        <Link
+          href="/analytics"
+          className="inline-flex items-center space-x-1.5 px-4 py-2 bg-gray-900 hover:bg-gray-800 border border-gray-800 text-xs font-semibold text-purple-400 hover:text-purple-300 rounded-xl transition shadow-sm"
+        >
+          <span>📈 View On-Chain Event Analytics</span>
+          <span>→</span>
+        </Link>
       </div>
 
       {/* Wallet section */}
