@@ -3,20 +3,27 @@
 /**
  * WalletContext.tsx
  *
- * React context for Freighter wallet state.
- * Wrap the app in <WalletProvider> to make wallet state available
- * to all child components via useWallet().
- *
- * Requirements: 9.1–9.6
+ * React context for Freighter wallet state with desktop extension & mobile deep-link support.
+ * Requirements: 9.1–9.6 + Issue #3 Acceptance Criteria
  */
 
 import React, {
   createContext,
   useCallback,
+  useEffect,
   useState,
   type ReactNode,
 } from 'react';
-import { connectWallet, detectFreighter } from '@/lib/wallet_manager';
+import {
+  connectWallet,
+  detectFreighter,
+  isMobileBrowser,
+  getMobileOS,
+  launchFreighterDeepLink,
+  type ConnectionMethod,
+  type MobileOS,
+  FREIGHTER_STORE_URLS,
+} from '@/lib/wallet_manager';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -27,10 +34,20 @@ export interface WalletContextValue {
   isConnecting: boolean;
   /** Error message from the last failed connect attempt. */
   connectError: string | null;
-  /** True when Freighter extension is detected in the browser. */
+  /** True when Freighter extension or in-app provider is detected. */
   freighterInstalled: boolean;
-  /** Trigger wallet connection — opens Freighter permission dialog. */
-  connect: () => Promise<void>;
+  /** True when the user is visiting on a mobile device / browser. */
+  isMobile: boolean;
+  /** Detected mobile operating system ('ios' | 'android' | 'other' | null). */
+  mobileOS: MobileOS;
+  /** Active wallet connection method ('extension' | 'deep-link' | 'wallet-connect' | null). */
+  connectionMethod: ConnectionMethod | null;
+  /** Trigger wallet connection. */
+  connect: (method?: ConnectionMethod) => Promise<void>;
+  /** Direct deep-link launcher for mobile devices. */
+  openFreighterDeepLink: () => void;
+  /** Store URL for downloading Freighter on the user's specific platform. */
+  downloadUrl: string;
   /** Clear publicKey and return to disconnected state. */
   disconnect: () => void;
 }
@@ -46,38 +63,58 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [isConnecting, setIsConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [freighterInstalled, setFreighterInstalled] = useState(true);
+  const [isMobile, setIsMobile] = useState(false);
+  const [mobileOS, setMobileOS] = useState<MobileOS>(null);
+  const [connectionMethod, setConnectionMethod] = useState<ConnectionMethod | null>(null);
 
-  const connect = useCallback(async () => {
+  useEffect(() => {
+    const mobile = isMobileBrowser();
+    const os = getMobileOS();
+    setIsMobile(mobile);
+    setMobileOS(os);
+
+    detectFreighter().then((installed) => {
+      setFreighterInstalled(installed);
+    });
+  }, []);
+
+  const downloadUrl =
+    mobileOS === 'ios'
+      ? FREIGHTER_STORE_URLS.ios
+      : mobileOS === 'android'
+      ? FREIGHTER_STORE_URLS.android
+      : FREIGHTER_STORE_URLS.website;
+
+  const openFreighterDeepLink = useCallback(() => {
+    launchFreighterDeepLink();
+  }, []);
+
+  const connect = useCallback(async (preferredMethod?: ConnectionMethod) => {
     setIsConnecting(true);
     setConnectError(null);
 
     try {
-      // Check installation first so we can show the install link (Req 9.1)
       const installed = await detectFreighter();
       setFreighterInstalled(installed);
 
-      if (!installed) {
-        setConnectError(
-          'Freighter is not installed. Install it from https://www.freighter.app',
-        );
-        return;
-      }
+      const targetMethod = preferredMethod || (isMobile ? 'deep-link' : 'extension');
+      const result = await connectWallet(targetMethod);
 
-      // Request explicit access — stores ONLY the key from this session (Req 9.3)
-      const key = await connectWallet();
-      setPublicKey(key);
+      setPublicKey(result.publicKey);
+      setConnectionMethod(result.connectionMethod);
     } catch (err) {
-      // User denied access or another Freighter error (Req 9.4)
       const msg = err instanceof Error ? err.message : 'Wallet connection failed.';
       setConnectError(msg);
-      setPublicKey(null); // Return to disconnected state (Req 9.4)
+      setPublicKey(null);
+      setConnectionMethod(null);
     } finally {
       setIsConnecting(false);
     }
-  }, []);
+  }, [isMobile]);
 
   const disconnect = useCallback(() => {
-    setPublicKey(null);     // Clears stored key (Req 9.6)
+    setPublicKey(null);
+    setConnectionMethod(null);
     setConnectError(null);
   }, []);
 
@@ -88,7 +125,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         isConnecting,
         connectError,
         freighterInstalled,
+        isMobile,
+        mobileOS,
+        connectionMethod,
         connect,
+        openFreighterDeepLink,
+        downloadUrl,
         disconnect,
       }}
     >

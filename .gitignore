@@ -26,3 +26,5 @@ Thumbs.db
 identity.json
 # Temporary scripts
 *.ps1
+*.tsbuildinfo
+
