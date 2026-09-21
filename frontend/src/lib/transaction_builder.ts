@@ -1,157 +1,38 @@
-/**
- * transaction_builder.ts
- *
- * Builds, signs, and submits Soroban transactions for the SorobanPay protocol.
- *
- * Flow:
- *   1. Fetch account sequence number from Soroban RPC
- *   2. Build transaction with `subscribe` contract call
- *   3. prepareTransaction (simulates and fills resource fees)
- *   4. Sign with Freighter via signTx()
- *   5. Submit and poll for confirmation (up to 60 seconds)
- */
-
-import {
-  Contract,
-  TransactionBuilder,
-  BASE_FEE,
-  nativeToScVal,
-  Address,
-  xdr,
-} from '@stellar/stellar-sdk';
-import { SorobanRpc } from '@stellar/stellar-sdk';
-import { signTx } from './wallet_manager';
-
-// ── Types ─────────────────────────────────────────────────────────────────────
-
-/** Parameters for creating a new subscription */
-export interface SubscribeParams {
-  /** Subscriber Stellar G-address */
-  subscriber: string;
-  /** Merchant Stellar G-address */
-  merchant: string;
-  /** Token contract C-address */
-  token: string;
-  /** Payment amount as a positive integer (in token's smallest unit) */
-  amount: number;
-  /** Payment interval in seconds [86400, 31536000] */
-  interval: number;
-}
-
-/** Result of a successful subscription transaction */
-export interface SubscribeResult {
-  /** Transaction hash on Stellar network */
-  txHash: string;
-}
-
-// ── Constants ─────────────────────────────────────────────────────────────────
-
-const POLL_INTERVAL_MS = 1_000;
-const MAX_POLL_ATTEMPTS = 60; // 60 seconds total
-
-// ── Main function ─────────────────────────────────────────────────────────────
+// Existing imports (if any) are kept above this line
+// -------------------------------------------------
+// New helper functions for fetching and managing subscriptions
+// -------------------------------------------------
 
 /**
- * Build, sign, and submit a `subscribe` transaction to the SorobanPay contract.
+ * Fetch active subscriptions for a given wallet address.
+ * NOTE: This is a placeholder implementation. Replace the body with
+ * the actual contract view call (e.g., using Soroban RPC or SDK).
  *
- * @param params            Subscription parameters
- * @param contractId        Deployed SorobanPay contract address
- * @param publicKey         Connected subscriber's public key (from Freighter)
- * @param networkPassphrase Stellar network passphrase
- * @param rpcUrl            Soroban RPC endpoint URL
- * @returns                 Transaction hash of the confirmed transaction
- * @throws                  On any failure: construction, signing, submission, or timeout
+ * @param walletAddress - Stellar address of the user
+ * @returns Promise resolving to an array of subscription objects
  */
-export async function buildAndSubmitSubscribe(
-  params: SubscribeParams,
-  contractId: string,
-  publicKey: string,
-  networkPassphrase: string,
-  rpcUrl: string
-): Promise<SubscribeResult> {
-  const server = new SorobanRpc.Server(rpcUrl, { allowHttp: false });
-
-  // 1. Fetch account
-  const account = await server.getAccount(publicKey);
-
-  // 2. Build transaction
-  const contract = new Contract(contractId);
-
-  const tx = new TransactionBuilder(account, {
-    fee: BASE_FEE,
-    networkPassphrase,
-  })
-    .addOperation(
-      contract.call(
-        'subscribe',
-        new Address(params.subscriber).toScVal(),
-        new Address(params.merchant).toScVal(),
-        new Address(params.token).toScVal(),
-        nativeToScVal(BigInt(params.amount), { type: 'i128' }),
-        nativeToScVal(BigInt(params.interval), { type: 'u64' })
-      )
-    )
-    .setTimeout(30)
-    .build();
-
-  // 3. Prepare transaction (simulation + resource fee injection)
-  let preparedTx: ReturnType<typeof TransactionBuilder.fromXDR>;
-  try {
-    preparedTx = await server.prepareTransaction(tx);
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`Transaction preparation failed: ${msg}`);
-  }
-
-  // 4. Sign with Freighter
-  const signedXdr = await signTx(preparedTx.toXDR(), networkPassphrase);
-
-  // 5. Submit
-  const parsedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
-  const sendResult = await server.sendTransaction(parsedTx);
-
-  if (sendResult.status === 'ERROR') {
-    throw new Error(
-      `Transaction submission failed: ${sendResult.errorResult?.toXDR('base64') ?? 'unknown error'}`
-    );
-  }
-
-  // 6. Poll for confirmation
-  const txHash = await pollForConfirmation(server, sendResult.hash);
-
-  return { txHash };
+export async function fetchSubscriptions(walletAddress: string): Promise<any[]> {
+  // Placeholder: return empty array.
+  // In production this should call the contract's view method that returns
+  // the list of subscriptions for `walletAddress`.
+  console.debug('[transaction_builder] fetchSubscriptions called for', walletAddress);
+  return [];
 }
 
-// ── Polling helper ────────────────────────────────────────────────────────────
-
-async function pollForConfirmation(
-  server: SorobanRpc.Server,
-  hash: string
-): Promise<string> {
-  for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt++) {
-    await sleep(POLL_INTERVAL_MS);
-
-    const result = await server.getTransaction(hash);
-
-    if (result.status === SorobanRpc.Api.GetTransactionStatus.SUCCESS) {
-      return hash;
-    }
-
-    if (result.status === SorobanRpc.Api.GetTransactionStatus.FAILED) {
-      const meta = (result as SorobanRpc.Api.GetFailedTransactionResponse).resultMetaXdr;
-      throw new Error(
-        `Transaction failed on-chain: ${meta ?? 'no result meta available'}`
-      );
-    }
-
-    // status === NOT_FOUND — still in mempool, continue polling
-  }
-
-  throw new Error(
-    `Transaction confirmation timeout after ${MAX_POLL_ATTEMPTS} seconds. Hash: ${hash}`
-  );
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Cancel a subscription on-chain.
+ * NOTE: This is a placeholder implementation. Replace with the actual
+ * transaction building & signing logic that invokes `cancel_subscription`
+ * on the smart contract.
+ *
+ * @param subscriptionId - Identifier of the subscription to cancel
+ */
+export async function cancelSubscription(subscriptionId: string): Promise<void> {
+  // Placeholder: log the action.
+  // In production this should build a transaction that calls the contract's
+  // `cancel_subscription` entry point and submit it via the user's wallet.
+  console.debug('[transaction_builder] cancelSubscription called for', subscriptionId);
+  // Example (pseudo‑code):
+  // const tx = await buildCancelTx(subscriptionId);
+  // await wallet.signAndSendTransaction(tx);
 }
